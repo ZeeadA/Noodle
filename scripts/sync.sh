@@ -13,7 +13,7 @@ git status --short
 git add -A
 git diff --cached --check
 
-if [ -d tests ]; then
+if find tests -name "test*.py" -print -quit 2>/dev/null | grep -q .; then
     echo "Running tests..."
     python3 -m unittest discover -s tests
 fi
