@@ -39,7 +39,7 @@ class MemoryTests(unittest.TestCase):
         for i in range(5): self.store.append('other topic','answer')
         self.assertEqual(self.store.recall('favorite song')[0]['kind'],'past user message')
     def test_reset(self):
-        self.store.remember('Noodle theme blue')
+        self.store.remember('Noodle theme blue', global_note=True)
         self.store.append('hi','reply')
         s=ChatSession(Client(),'test',memory=self.store); s.reset()
         self.assertEqual(self.store.recent(),[])

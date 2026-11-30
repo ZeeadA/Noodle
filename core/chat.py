@@ -97,6 +97,12 @@ class ChatSession:
         self.last_thinking = ""
         self.last_sources = []
 
+    def switch_chat(self, chat_id):
+        self.memory.select_chat(chat_id)
+        self.history = self.memory.recent() if self.memory_enabled else []
+        self.last_thinking = ""
+        self.last_sources = []
+
     def reset(self):
         if self.memory is not None:
             self.memory.clear_chat()
@@ -209,6 +215,7 @@ def main():
         return 1
     session.web_enabled = load_web_mode()
     print(f'Noodle Core | {model}\n/reset | /thoughts | /web auto | /web off | /sources | /memory | /quit')
+    print(f'Active chat: {memory.active_id} | /new [title] | /chats | /switch ID | /rename TITLE | /delete ID | /confirm-delete ID')
     print('Memory: on (completed chats saved locally)' if session.memory_enabled else 'Memory: off')
     print('Web: automatic (public queries go to external services)' if session.web_enabled else 'Web: disabled')
     if cpu_temperature() is None:
@@ -218,8 +225,45 @@ def main():
             prompt = input('\nYou: ').strip()
             if prompt in ('/quit', '/exit'):
                 break
+            if prompt == '/new' or prompt.startswith('/new '):
+                session.switch_chat(memory.new_chat(prompt[5:].strip() or 'New chat'))
+                print(f'New chat #{memory.active_id}.')
+                continue
+            if prompt == '/chats':
+                for cid, title in memory.chats():
+                    print(f'{"*" if cid == memory.active_id else " "} {cid}: {title}')
+                continue
+            if prompt.startswith('/switch '):
+                session.switch_chat(int(prompt[8:]))
+                print(f'Active chat #{memory.active_id}.')
+                continue
+            if prompt.startswith('/rename '):
+                memory.rename_chat(prompt[8:])
+                print('Chat renamed.')
+                continue
+            if prompt.startswith('/delete '):
+                cid = int(prompt[8:])
+                if cid not in dict(memory.chats()):
+                    print('Chat not found.')
+                else:
+                    print(f'Delete chat #{cid} and all its saved local messages and notes? Type /confirm-delete {cid} to confirm.')
+                continue
+            if prompt.startswith('/confirm-delete '):
+                cid = int(prompt[16:])
+                was_active = cid == memory.active_id
+                memory.delete_chat(cid)
+                if was_active:
+                    session.switch_chat(memory.active_id)
+                print('Chat deleted. Explicit global notes are retained.')
+                continue
+            if prompt.startswith('/remember-global '):
+                if not session.memory_enabled:
+                    print('Memory is off. Enable it first.')
+                else:
+                    print(f'Saved global note #{memory.remember(prompt[17:], global_note=True)}. It is available in all chats and survives chat deletion.')
+                continue
             if prompt == '/memory':
-                print('/memory on | /memory off | /remember TEXT | /memories | /forget ID | /reset')
+                print('/memory on | /memory off | /remember TEXT | /remember-global TEXT | /memories | /forget ID | /reset')
                 print('Memory is ' + ('on' if session.memory_enabled else 'off'))
                 continue
             if prompt in ('/memory on', '/memory off'):
@@ -233,8 +277,8 @@ def main():
                     print(f'Saved memory #{memory.remember(prompt[10:])}.')
                 continue
             if prompt == '/memories':
-                for note_id, text in memory.notes():
-                    print(f'{note_id}: {text}')
+                for note_id, text, scope in memory.scoped_notes():
+                    print(f'{note_id} [{scope}]: {text}')
                 if not memory.notes():
                     print('No saved notes.')
                 continue
@@ -243,7 +287,7 @@ def main():
                 continue
             if prompt == '/reset':
                 session.reset()
-                print('Saved and active conversation cleared. Explicit notes retained.')
+                print('Current chat messages and notes cleared. Explicit global notes retained.')
                 continue
             if prompt in ('/web on', '/web auto'):
                 try:
