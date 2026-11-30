@@ -1,5 +1,6 @@
 """Conversation-scoped SQLite memory. Global notes require explicit opt-in."""
 import os
+import json
 import re
 import sqlite3
 from pathlib import Path
@@ -27,6 +28,10 @@ class MemoryStore:
             self.db.execute('CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)')
             self.db.execute('CREATE TABLE IF NOT EXISTS chat_exchanges(id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, prompt TEXT NOT NULL, answer TEXT NOT NULL)')
             self.db.execute('CREATE TABLE IF NOT EXISTS chat_notes(id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE, text TEXT NOT NULL)')
+            columns = {r[1] for r in self.db.execute('PRAGMA table_info(chat_exchanges)')}
+            for column in ('thinking', 'sources'):
+                if column not in columns:
+                    self.db.execute(f"ALTER TABLE chat_exchanges ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             self.db.execute('CREATE INDEX IF NOT EXISTS chat_exchanges_scope ON chat_exchanges(conversation_id,id)')
             self.db.execute('CREATE INDEX IF NOT EXISTS chat_notes_scope ON chat_notes(conversation_id,id)')
             tables = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -64,7 +69,9 @@ class MemoryStore:
         with self.db: self.db.execute("INSERT OR REPLACE INTO settings VALUES ('active_chat',?)",(str(cid),))
         self.active_id = cid
     def rename_chat(self, title):
-        with self.db: self.db.execute('UPDATE conversations SET title=? WHERE id=?',(self._title(title),self.active_id))
+        self.rename_chat_id(self.active_id,title)
+    def rename_chat_id(self,cid,title):
+        with self.db: self.db.execute('UPDATE conversations SET title=? WHERE id=?',(self._title(title),cid))
     def delete_chat(self, cid):
         replacement = self.active_id
         with self.db:
@@ -79,11 +86,18 @@ class MemoryStore:
         return row is None or row[0]=='on'
     def set_enabled(self, enabled):
         with self.db: self.db.execute("INSERT OR REPLACE INTO settings VALUES ('enabled',?)",('on' if enabled else 'off',))
-    def append(self, prompt, answer):
+    def append(self, prompt, answer, thinking="", sources=None):
         with self.db:
-            self.db.execute('INSERT INTO chat_exchanges(conversation_id,prompt,answer) VALUES (?,?,?)',(self.active_id,prompt,answer))
-            title=' '.join(prompt.split())[:70] or 'New chat'
+            self.db.execute('INSERT INTO chat_exchanges(conversation_id,prompt,answer,thinking,sources) VALUES (?,?,?,?,?)',(self.active_id,prompt,answer,thinking,json.dumps(sources or [], ensure_ascii=True)))
+            from core.attachments import unpack
+            title=' '.join(unpack(prompt)[0].split())[:70] or 'New chat'
             self.db.execute("UPDATE conversations SET title=? WHERE id=? AND title='New chat'",(title,self.active_id))
+    def has_attachments(self):
+        from core.attachments import MARK
+        return bool(self.db.execute("SELECT 1 FROM chat_exchanges WHERE conversation_id=? AND instr(prompt,?)>0 LIMIT 1",(self.active_id,MARK)).fetchone())
+    def transcript(self):
+        rows = self.db.execute('SELECT prompt,answer,thinking,sources FROM chat_exchanges WHERE conversation_id=? ORDER BY id',(self.active_id,))
+        return [(p,a,t,json.loads(s) if s else []) for p,a,t,s in rows]
     def recent(self):
         return [m for p,a in reversed(self.db.execute('SELECT prompt,answer FROM chat_exchanges WHERE conversation_id=? ORDER BY id DESC LIMIT 4',(self.active_id,)).fetchall()) for m in ({'role':'user','content':p},{'role':'assistant','content':a})]
     def clear_chat(self):

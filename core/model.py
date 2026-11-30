@@ -47,9 +47,11 @@ class OllamaClient:
     def __init__(self):
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def stream(self, model, messages, tools=None):
+    def stream(self, model, messages, tools=None, *, think=None, num_predict=2048):
         payload = {'model': model, 'messages': messages, 'stream': True,
-                   'keep_alive': '2m', 'options': {'num_ctx': 4096, 'num_predict': 2048}}
+                   'keep_alive': '2m', 'options': {'num_ctx': 4096, 'num_predict': num_predict}}
+        if think is not None:
+            payload['think'] = think
         if tools:
             payload['tools'] = tools
         req = urllib.request.Request('http://127.0.0.1:11434/api/chat',
