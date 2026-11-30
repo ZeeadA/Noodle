@@ -14,7 +14,7 @@ class ToolRegistry:
     def schemas(self):
         return [dict(type='function', function=dict(name=name, description=description,
                 parameters={'type': 'object', 'properties': {'query': {'type': 'string',
-                'description': 'A short public search query'}}, 'required': ['query'],
+                'description': 'Public search terms, or an exact public URL for web_read'}}, 'required': ['query'],
                 'additionalProperties': False})) for name, (description, _) in self._tools.items()]
 
     def call(self, name, arguments):
