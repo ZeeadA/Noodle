@@ -11,11 +11,11 @@ class ToolRegistry:
             raise ValueError(f'Duplicate tool: {name}')
         self._tools[name] = (description, handler)
 
-    def schemas(self):
+    def schemas(self, allowed=None):
         return [dict(type='function', function=dict(name=name, description=description,
                 parameters={'type': 'object', 'properties': {'query': {'type': 'string',
-                'description': 'Public search terms, or an exact public URL for web_read'}}, 'required': ['query'],
-                'additionalProperties': False})) for name, (description, _) in self._tools.items()]
+                'description': 'Tool-specific argument described above'}}, 'required': ['query'],
+                'additionalProperties': False})) for name, (description, _) in self._tools.items() if allowed is None or name in allowed]
 
     def call(self, name, arguments):
         if name not in self._tools:

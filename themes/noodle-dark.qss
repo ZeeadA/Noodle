@@ -36,3 +36,7 @@ QMenu::item:selected { background: #3c3c3c; }
 QListWidget::item { padding: 0; }
 QTextBrowser { font-size: 15px; }
 QScrollBar:horizontal { height: 0px; }
+
+/* More readable long-form answers; avoid changing sidebar density. */
+QTextBrowser { font-size: 17px; }
+QFrame#reasonPanel QLabel { font-size: 14px; }

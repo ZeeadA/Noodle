@@ -37,7 +37,8 @@ class ResearchTests(unittest.TestCase):
         session = ChatSession(client,'test')
         session.web_enabled = True
         self.assertIn(('text','Hello'),list(session.ask('Hi')))
-        self.assertEqual(len(client.tools),2)
+        self.assertIsNone(client.tools)
+        self.assertTrue(session.web_enabled)
         self.assertEqual(session.last_sources,[])
     def test_read_roundtrip(self):
         class Client:
