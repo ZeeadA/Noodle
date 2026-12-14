@@ -1,0 +1,83 @@
+import time
+
+from PySide6.QtWidgets import (
+    QApplication, QWidget, QVBoxLayout,
+    QLabel, QLineEdit, QPushButton
+)
+from PySide6.QtCore import QTimer
+
+from .keyboard import KeyboardPortal
+
+
+def main():
+    app = QApplication([])
+    portal = KeyboardPortal()
+
+    try:
+        print("Requesting keyboard permission...", flush=True)
+        portal.start()
+        print("Keyboard permission granted.", flush=True)
+
+        window = QWidget()
+        window.setWindowTitle("Noodle Keyboard Test")
+        window.resize(600, 200)
+
+        layout = QVBoxLayout(window)
+        label = QLabel("Press Start test, then leave this window focused.")
+        field = QLineEdit()
+        button = QPushButton("Start test")
+
+        layout.addWidget(label)
+        layout.addWidget(field)
+        layout.addWidget(button)
+
+        expected = "Noodle desktop engine test"
+
+        def verify(start):
+            actual = field.text()
+            print("Expected:", repr(expected))
+            print("Actual:", repr(actual))
+            print("Verified:", actual == expected)
+            print("Total time:", round(
+                (time.perf_counter() - start) * 1000, 2
+            ), "ms")
+
+            label.setText(
+                "PASS" if actual == expected else "FAILED"
+            )
+            button.setEnabled(True)
+
+        def inject():
+            if not window.isActiveWindow() or not field.hasFocus():
+                label.setText("Test cancelled: focus lost.")
+                button.setEnabled(True)
+                return
+
+            start = time.perf_counter()
+
+            try:
+                portal.type_text(expected)
+                QTimer.singleShot(500, lambda: verify(start))
+            except Exception as error:
+                print("Keyboard error:", error)
+                label.setText(str(error))
+                button.setEnabled(True)
+
+        def prepare():
+            button.setEnabled(False)
+            field.clear()
+            field.setFocus()
+            label.setText("Typing in 2 seconds...")
+            QTimer.singleShot(2000, inject)
+
+        button.clicked.connect(prepare)
+
+        window.show()
+        app.exec()
+
+    finally:
+        portal.close()
+
+
+if __name__ == "__main__":
+    main()
