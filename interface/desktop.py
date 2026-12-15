@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 from tools.built_in.desktop import DesktopTools
 from tools.built_in.screen import capture_screen
 from tools.built_in.live import LiveSession, navigate
+from core.version import APP_VERSION, APP_TITLE
 from core.chat import ChatSession, load_web_mode, save_web_mode, cpu_temperature, is_quick_chat
 from core.memory import MemoryStore
 from core.model import OllamaClient, load_models
@@ -321,12 +322,12 @@ class Worker(QThread):
 
 class Window(QMainWindow):
     def __init__(self):
-        super().__init__(); self.setWindowTitle('Noodle'); self.resize(1120,760); self.setMinimumSize(700,480)
+        super().__init__(); self.setWindowTitle(APP_TITLE); self.resize(1120,760); self.setMinimumSize(700,480)
         self.store=MemoryStore(); self.models=load_models(); prefs=load_preferences(); self.model=prefs.get('model',self.models['reasoning']); self.model=self.model if self.model in self.models.values() else self.models['reasoning']; self.personality=str(prefs.get('personality',''))[:2000]; self.web=load_web_mode(); self.worker=None; self.reply=None; self.ephemeral={}; self.unsaved={}; self.phase=0; self.status_text='Thinking'; self.pending_files=[]; self.upload_dir=tempfile.TemporaryDirectory(prefix='noodle-paste-'); self.transient_paths=set(); self.inflight_paths=set()
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(0,0,0,0)
         split=QSplitter(); outer.addWidget(split)
         side=QWidget(); side.setObjectName('sidebar'); sl=QVBoxLayout(side); sl.setContentsMargins(16,20,16,18); sl.setSpacing(10)
-        brandrow=QHBoxLayout(); brandrow.addWidget(label('Noodle','brand'),1)
+        brandrow=QHBoxLayout(); brandrow.addWidget(label(APP_TITLE,'brand'),1)
         self.side_hide=button('◫','quiet'); self.side_hide.setToolTip('Hide sidebar'); brandrow.addWidget(self.side_hide); sl.addLayout(brandrow)
         self.new=button('＋  New chat','quiet'); sl.addWidget(self.new); sl.addSpacing(10)
         self.chats=ChatList(); self.chats.controls.connect(self.menu_for); self.chats.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.chats.customContextMenuRequested.connect(self.chat_menu); sl.addWidget(self.chats,1)
@@ -547,7 +548,7 @@ class Window(QMainWindow):
         self.clear_files(); self.upload_dir.cleanup(); self.store.close(); super().closeEvent(e)
 
 def main():
-    app=QApplication(sys.argv); app.setApplicationName('Noodle'); app.setDesktopFileName('noodle'); app.setWindowIcon(QIcon(str(ROOT/'interface'/'noodle.svg')))
+    app=QApplication(sys.argv); app.setApplicationName('Noodle'); app.setApplicationVersion(APP_VERSION); app.setDesktopFileName('noodle'); app.setWindowIcon(QIcon(str(ROOT/'interface'/'noodle.svg')))
     app.setStyle('Fusion'); app.setStyleSheet((ROOT/'themes'/'noodle-dark.qss').read_text())
     try: window=Window()
     except Exception as e: QMessageBox.critical(None,'Noodle could not start',str(e)); return 1

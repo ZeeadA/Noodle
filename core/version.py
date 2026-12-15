@@ -1,0 +1,3 @@
+APP_NAME = "Noodle"
+APP_VERSION = "0.2.0-alpha"
+APP_TITLE = f"{APP_NAME} v{APP_VERSION}"
