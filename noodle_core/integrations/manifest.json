@@ -1,0 +1,38 @@
+{
+    "hermes": {
+        "repository": "https://github.com/NousResearch/hermes-agent",
+        "purpose": ["skills", "learning", "agent_tools"],
+        "strategy": "selective_integration",
+        "enabled": false
+    },
+    "openclaw": {
+        "repository": "https://github.com/openclaw/openclaw",
+        "purpose": ["gateway", "devices", "messaging"],
+        "strategy": "gateway_protocol",
+        "enabled": false
+    },
+    "ufo": {
+        "repository": "https://github.com/microsoft/UFO",
+        "purpose": ["desktop", "device_orchestration"],
+        "strategy": "component_evaluation",
+        "enabled": false
+    },
+    "openhands": {
+        "repository": "https://github.com/All-Hands-AI/OpenHands",
+        "purpose": ["coding", "sandboxed_execution"],
+        "strategy": "isolated_service",
+        "enabled": false
+    },
+    "letta": {
+        "repository": "https://github.com/letta-ai/letta",
+        "purpose": ["advanced_memory"],
+        "strategy": "memory_adapter",
+        "enabled": false
+    },
+    "screenpipe": {
+        "repository": "https://github.com/mediar-ai/screenpipe",
+        "purpose": ["desktop_awareness"],
+        "strategy": "local_service",
+        "enabled": false
+    }
+}
