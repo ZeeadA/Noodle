@@ -1,7 +1,8 @@
 class HermesSession:
 
-    def __init__(self, agent, conversation_id, memory):
+    def __init__(self, agent, conversation_id, memory, bridge=None):
         self.agent = agent
+        self.bridge = bridge
         self.conversation_id = conversation_id
         self.memory = memory
 
@@ -48,6 +49,12 @@ class HermesSession:
         return answer
 
     def close(self):
+        if self.bridge is not None:
+            self.bridge.unbind_parent(
+                self.conversation_id,
+                self.agent
+            )
+
         self.agent.close()
 
 
@@ -57,11 +64,19 @@ class HermesRuntimeFactory:
         self,
         memory,
         model="noodle-hermes:20b",
-        base_url="http://127.0.0.1:11434/v1"
+        base_url="http://127.0.0.1:11434/v1",
+        bridge=None,
+        permission_resolver=None,
+        child_permission_resolver=None,
+        enable_delegation=False
     ):
         self.memory = memory
         self.model = model
         self.base_url = base_url
+        self.bridge = bridge
+        self.permission_resolver = permission_resolver
+        self.child_permission_resolver = child_permission_resolver
+        self.enable_delegation = enable_delegation
 
     def __call__(self, conversation_id):
         from run_agent import AIAgent
@@ -72,7 +87,11 @@ class HermesRuntimeFactory:
             base_url=self.base_url,
             api_key="ollama",
             session_id=conversation_id,
-            enabled_toolsets=[],
+            enabled_toolsets=(
+                (["noodle_system"] if self.bridge is not None else [])
+                + (["delegation"] if self.enable_delegation
+                   and self.bridge is not None else [])
+            ),
             quiet_mode=True,
             max_iterations=5,
             max_tokens=512,
@@ -89,8 +108,32 @@ class HermesRuntimeFactory:
 
         agent._persist_disabled = True
 
-        return HermesSession(
-            agent,
-            conversation_id,
-            self.memory
-        )
+        try:
+            if self.bridge is not None:
+                permissions = (
+                    self.permission_resolver(conversation_id)
+                    if self.permission_resolver is not None
+                    else frozenset()
+                )
+
+                self.bridge.bind_parent(
+                    agent,
+                    conversation_id,
+                    permissions=permissions,
+                    child_permissions=(
+                        self.child_permission_resolver(conversation_id)
+                        if self.child_permission_resolver is not None
+                        else frozenset()
+                    )
+                )
+
+            return HermesSession(
+                agent,
+                conversation_id,
+                self.memory,
+                self.bridge
+            )
+
+        except Exception:
+            agent.close()
+            raise
