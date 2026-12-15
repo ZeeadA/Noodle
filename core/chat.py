@@ -3,6 +3,7 @@ import json
 import re
 from datetime import datetime
 from core.tools import ToolRegistry
+from core.permissions import instructional, search_destination, allowed_tools
 from tools.built_in.semantic import SemanticDesktop
 from core.attachments import MARK, pack, unpack
 from core.memory import MemoryStore, bounded_history
@@ -15,7 +16,7 @@ from pathlib import Path
 from core.model import OllamaClient, ModelError, load_models
 
 SYSTEM = ('You are Noodle, a local AI assistant. Be clear, accurate and useful. '
-          'Never claim to have performed actions you have not performed. '
+          'Never claim to have performed actions you have not performed. Never invent opaque website identifiers, Spotify artist IDs, video IDs or media links. Use a known search URL when an exact destination is not verified. Opening a media page does not prove playback has started. '
           'You cannot execute arbitrary commands or access arbitrary user files. Use only the available tools. '
           'The application runs locally; internet access depends on enabled tools. '
           'Do not guess your training cutoff or current facts.')
@@ -87,7 +88,7 @@ def is_quick_chat(prompt):
 
 def explicit_launch(prompt):
     text=unpack(prompt)[0].strip()
-    return bool(re.match(r"^(?:(?:please|can you|could you|would you|i want you to)\s+)*(?:open|launch|start|go to)\s+",text,re.I))
+    return bool(re.match(r"^(?:(?:please|can you|could you|would you|i want you to)\s+)*(?:open|launch|start|go to|play|put on|search for|look up|find)\s+",text,re.I))
 
 
 def explicit_screen(prompt):
@@ -187,6 +188,7 @@ class ChatSession:
         web_for_turn = self.web_enabled and not quick and not (self.screen_intent and not self.launch_intent)
         desktop_for_turn = self.desktop_enabled and not quick
         allowed = {x['function']['name'] for x in self.registry.schemas() if (x['function']['name'].startswith('desktop_') and desktop_for_turn) or (not x['function']['name'].startswith('desktop_') and web_for_turn)}
+        allowed = allowed_tools(unpack(prompt)[0], allowed)
         semantic_private = self.screen_intent and desktop_for_turn
         if semantic_private:
             web_for_turn = False
@@ -240,6 +242,43 @@ class ChatSession:
                     "desktop_semantic_apps",
                     "desktop_semantic_inspect"
                 }
+
+        destination = search_destination(unpack(prompt)[0])
+        if (
+            destination
+            and self.desktop_enabled
+            and MARK not in prompt
+            and "desktop_open_url" in allowed
+        ):
+            yield "activity", "Opening requested search"
+            previous_private = self.attachment_private
+            try:
+                # Destination is constructed solely from the current
+                # explicit request, not model output or chat history.
+                self.attachment_private = False
+                result = self.registry.call(
+                    "desktop_open_url", {"query": destination}
+                )
+            finally:
+                self.attachment_private = previous_private
+            if "error" in result:
+                answer = "Could not open the requested search: " + str(result["error"])
+            else:
+                answer = "Opened the requested search in your browser. Page loading and playback are not verified."
+
+            self.last_thinking = ""
+            self.last_sources = []
+            if self.memory_enabled:
+                self.memory.append(self.last_prompt, answer, "", [])
+            self.history = (
+                self.history + [
+                    {"role": "user", "content": self.last_prompt},
+                    {"role": "assistant", "content": answer}
+                ]
+            )[-8:]
+            yield "text", answer
+            yield "done", "stop"
+            return
 
         visual_context = None
         # Direct visual questions do not need an extra reasoning-model round just to request a capture.

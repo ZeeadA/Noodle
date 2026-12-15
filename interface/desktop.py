@@ -470,7 +470,7 @@ class Window(QMainWindow):
         if on.isChecked()!=self.store.enabled():
             self.store.set_enabled(on.isChecked()); self.ephemeral.clear(); self.unsaved.clear(); self.render()
     def busy(self,on):
-        for w in (self.new,self.chats,self.settings_btn,self.lab_btn,self.send,self.input,self.attach,self.clear_attach): w.setEnabled(not on)
+        for w in (self.new,self.chats,self.settings_btn,self.send,self.input,self.attach,self.clear_attach): w.setEnabled(not on)
         self.stop.setVisible(on); self.stop.setEnabled(on); self.send.setVisible(not on)
     def submit(self):
         if self.worker: return
