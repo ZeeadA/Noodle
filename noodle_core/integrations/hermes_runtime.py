@@ -1,3 +1,6 @@
+from noodle_core.integrations.hermes_progress import HermesProgressAdapter
+from noodle_core.runtime.errors import TaskCancelled
+
 class HermesSession:
 
     def __init__(self, agent, conversation_id, memory, bridge=None):
@@ -20,6 +23,9 @@ class HermesSession:
             user_message=prompt,
             conversation_history=history
         )
+
+        if isinstance(result, dict) and result.get("interrupted"):
+            raise TaskCancelled("Generation interrupted")
 
         if not isinstance(result, dict):
             raise RuntimeError("Invalid Hermes response")
@@ -48,6 +54,9 @@ class HermesSession:
 
         return answer
 
+    def interrupt(self):
+        return self.agent.interrupt(hard_cancel=True)
+
     def close(self):
         if self.bridge is not None:
             self.bridge.unbind_parent(
@@ -68,7 +77,8 @@ class HermesRuntimeFactory:
         bridge=None,
         permission_resolver=None,
         child_permission_resolver=None,
-        enable_delegation=False
+        enable_delegation=False,
+        events=None
     ):
         self.memory = memory
         self.model = model
@@ -77,6 +87,16 @@ class HermesRuntimeFactory:
         self.permission_resolver = permission_resolver
         self.child_permission_resolver = child_permission_resolver
         self.enable_delegation = enable_delegation
+        self.events = events
+
+    def emit(self, conversation_id, event_type, data):
+        if self.events is not None:
+            self.events.publish(
+                event_type,
+                "hermes",
+                conversation_id,
+                data
+            )
 
     def __call__(self, conversation_id):
         from run_agent import AIAgent
@@ -103,7 +123,21 @@ class HermesRuntimeFactory:
             session_db=None,
             persistence=None,
             save_trajectories=False,
-            verbose_logging=False
+            verbose_logging=False,
+            stream_delta_callback=lambda text: self.emit(
+                conversation_id,
+                "response.delta" if text is not None else "response.boundary",
+                {"text": text} if text is not None else {}
+            ),
+            tool_progress_callback=HermesProgressAdapter(
+                self.events,
+                conversation_id
+            ),
+            thinking_callback=lambda text: self.emit(
+                conversation_id,
+                "agent.thinking",
+                {"text": text}
+            )
         )
 
         agent._persist_disabled = True

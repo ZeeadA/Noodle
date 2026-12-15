@@ -1,3 +1,4 @@
+from uuid import uuid4
 import json
 
 from dataclasses import dataclass
@@ -136,6 +137,21 @@ class SharedHermesBridge(HermesBridge):
                         authorized_capabilities=permissions
                     )
 
+                    execution_id = uuid4().hex
+
+                    self.events.publish(
+                        "tool.started",
+                        "hermes",
+                        binding.conversation_id,
+                        {
+                            "execution_id": execution_id,
+                            "capability": capability,
+                            "role": role,
+                            "agent_session_id": kwargs["session_id"],
+                            "agent_task_id": kwargs.get("task_id")
+                        }
+                    )
+
                     result = self.engine.execute(
                         capability, args, context
                     )
@@ -161,6 +177,10 @@ class SharedHermesBridge(HermesBridge):
                     "hermes",
                     binding.conversation_id,
                     {
+                        "execution_id": execution_id,
+                        "agent_session_id": kwargs["session_id"],
+                        "agent_task_id": kwargs.get("task_id"),
+                        "elapsed_ms": result.get("elapsed_ms"),
                         "capability": capability,
                         "status": result["status"],
                         "verified": result["verified"],

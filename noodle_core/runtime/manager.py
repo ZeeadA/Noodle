@@ -1,3 +1,4 @@
+from noodle_core.runtime.errors import TaskCancelled
 from dataclasses import dataclass, field
 from threading import RLock, BoundedSemaphore
 
@@ -16,6 +17,7 @@ class RuntimeManager:
         self.events = events
 
         self.sessions = {}
+        self.active_tasks = {}
         self.lock = RLock()
         self.capacity = BoundedSemaphore(max_concurrent)
         self.closed = False
@@ -32,7 +34,7 @@ class RuntimeManager:
 
             return self.sessions[conversation_id]
 
-    def send(self, conversation_id, prompt):
+    def send(self, conversation_id, prompt, task_id=None, cancel_event=None):
         session = self.get_session(conversation_id)
 
         with session.lock:
@@ -49,7 +51,19 @@ class RuntimeManager:
                 )
 
                 try:
-                    answer = session.agent.chat(prompt)
+                    with self.lock:
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise TaskCancelled("Cancelled before execution")
+
+                        if task_id is not None:
+                            self.active_tasks[task_id] = session.agent
+
+                    try:
+                        answer = session.agent.chat(prompt)
+                    finally:
+                        with self.lock:
+                            self.active_tasks.pop(task_id, None)
+
 
                     result = {
                         "status": "completed",
@@ -64,6 +78,15 @@ class RuntimeManager:
 
                     return result
 
+                except TaskCancelled:
+                    self.events.publish(
+                        "task.cancelled",
+                        "runtime",
+                        conversation_id
+                    )
+
+                    return {"status": "cancelled"}
+
                 except Exception as exc:
                     self.events.publish(
                         "task.failed",
@@ -76,6 +99,15 @@ class RuntimeManager:
                         "status": "error",
                         "error": str(exc)
                     }
+
+    def interrupt_task(self, task_id):
+        with self.lock:
+            agent = self.active_tasks.get(task_id)
+
+            if agent is None:
+                return False
+
+            return bool(agent.interrupt())
 
     def active_sessions(self):
         with self.lock:
