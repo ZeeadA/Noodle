@@ -83,6 +83,21 @@ class MemoryStore:
                 (conversation_id, role, content, time())
             )
 
+    def add_turn(self, conversation_id, prompt, answer):
+        if not isinstance(prompt, str) or not isinstance(answer, str):
+            raise TypeError("Turn messages must be strings")
+
+        with self.lock, self.db:
+            self.db.executemany(
+                """INSERT INTO messages
+                   (conversation_id, role, content, created_at)
+                   VALUES (?, ?, ?, ?)""",
+                [
+                    (conversation_id, "user", prompt, time()),
+                    (conversation_id, "assistant", answer, time())
+                ]
+            )
+
     def history(self, conversation_id, limit=20):
         if limit <= 0:
             return []

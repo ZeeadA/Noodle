@@ -1,0 +1,123 @@
+from dataclasses import dataclass, field
+from threading import RLock, BoundedSemaphore
+
+
+@dataclass
+class ManagedSession:
+    agent: object
+    lock: object = field(default_factory=RLock)
+    closed: bool = False
+
+
+class RuntimeManager:
+
+    def __init__(self, factory, events, max_concurrent=1):
+        self.factory = factory
+        self.events = events
+
+        self.sessions = {}
+        self.lock = RLock()
+        self.capacity = BoundedSemaphore(max_concurrent)
+        self.closed = False
+
+    def get_session(self, conversation_id):
+        with self.lock:
+            if self.closed:
+                raise RuntimeError("Runtime is closed")
+
+            if conversation_id not in self.sessions:
+                self.sessions[conversation_id] = ManagedSession(
+                    agent=self.factory(conversation_id)
+                )
+
+            return self.sessions[conversation_id]
+
+    def send(self, conversation_id, prompt):
+        session = self.get_session(conversation_id)
+
+        with session.lock:
+            if session.closed:
+                raise RuntimeError("Session is closed")
+
+            self.events.publish(
+                "task.queued", "runtime", conversation_id
+            )
+
+            with self.capacity:
+                self.events.publish(
+                    "task.started", "runtime", conversation_id
+                )
+
+                try:
+                    answer = session.agent.chat(prompt)
+
+                    result = {
+                        "status": "completed",
+                        "answer": answer
+                    }
+
+                    self.events.publish(
+                        "task.completed",
+                        "runtime",
+                        conversation_id
+                    )
+
+                    return result
+
+                except Exception as exc:
+                    self.events.publish(
+                        "task.failed",
+                        "runtime",
+                        conversation_id,
+                        {"error": str(exc)}
+                    )
+
+                    return {
+                        "status": "error",
+                        "error": str(exc)
+                    }
+
+    def active_sessions(self):
+        with self.lock:
+            return list(self.sessions)
+
+    def close_session(self, conversation_id):
+        with self.lock:
+            session = self.sessions.get(conversation_id)
+
+        if session is None:
+            return False
+
+        with session.lock:
+            if session.closed:
+                return False
+
+            session.closed = True
+
+            try:
+                session.agent.close()
+            finally:
+                with self.lock:
+                    if self.sessions.get(conversation_id) is session:
+                        self.sessions.pop(conversation_id)
+
+        self.events.publish(
+            "session.closed", "runtime", conversation_id
+        )
+
+        return True
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            ids = list(self.sessions)
+
+        errors = []
+
+        for conversation_id in ids:
+            try:
+                self.close_session(conversation_id)
+            except Exception as exc:
+                errors.append(str(exc))
+
+        return errors
