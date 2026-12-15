@@ -86,7 +86,8 @@ class RuntimeManager:
                     self.events.publish(
                         "task.completed",
                         "runtime",
-                        conversation_id
+                        conversation_id,
+                        {"answer": answer}
                     )
 
                     return result
