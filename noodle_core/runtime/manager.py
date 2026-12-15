@@ -1,3 +1,5 @@
+from noodle_core.runtime.task_context import task_scope
+from uuid import uuid4
 from noodle_core.runtime.errors import TaskCancelled
 from dataclasses import dataclass, field
 from threading import RLock, BoundedSemaphore
@@ -35,6 +37,17 @@ class RuntimeManager:
             return self.sessions[conversation_id]
 
     def send(self, conversation_id, prompt, task_id=None, cancel_event=None):
+        task_id = task_id or uuid4().hex
+
+        with task_scope(task_id, conversation_id):
+            return self._send(
+                conversation_id,
+                prompt,
+                task_id,
+                cancel_event
+            )
+
+    def _send(self, conversation_id, prompt, task_id, cancel_event):
         session = self.get_session(conversation_id)
 
         with session.lock:

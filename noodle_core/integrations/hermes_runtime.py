@@ -78,7 +78,9 @@ class HermesRuntimeFactory:
         permission_resolver=None,
         child_permission_resolver=None,
         enable_delegation=False,
-        events=None
+        events=None,
+        max_iterations=5,
+        max_tokens=512
     ):
         self.memory = memory
         self.model = model
@@ -88,6 +90,8 @@ class HermesRuntimeFactory:
         self.child_permission_resolver = child_permission_resolver
         self.enable_delegation = enable_delegation
         self.events = events
+        self.max_iterations = max_iterations
+        self.max_tokens = max_tokens
 
     def emit(self, conversation_id, event_type, data):
         if self.events is not None:
@@ -113,8 +117,8 @@ class HermesRuntimeFactory:
                    and self.bridge is not None else [])
             ),
             quiet_mode=True,
-            max_iterations=5,
-            max_tokens=512,
+            max_iterations=self.max_iterations,
+            max_tokens=self.max_tokens,
             skip_memory=True,
             skip_context_files=True,
             skip_background_review=True,
