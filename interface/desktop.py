@@ -20,7 +20,6 @@ from core.memory import MemoryStore
 from core.model import OllamaClient, load_models
 from core.attachments import read_selected, pack, display_prompt, tidy_title, MAX_FILES, MAX_EXCERPT, MARK, MAX_BYTES, TEXT, IMAGES
 from interface.math_render import formulas, render_png
-from interface.tool_lab import ToolLab
 from interface.markdown_layout import repair_flat_tables
 from functools import lru_cache
 render_png = lru_cache(maxsize=96)(render_png)
@@ -331,7 +330,6 @@ class Window(QMainWindow):
         self.side_hide=button('◫','quiet'); self.side_hide.setToolTip('Hide sidebar'); brandrow.addWidget(self.side_hide); sl.addLayout(brandrow)
         self.new=button('＋  New chat','quiet'); sl.addWidget(self.new); sl.addSpacing(10)
         self.chats=ChatList(); self.chats.controls.connect(self.menu_for); self.chats.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu); self.chats.customContextMenuRequested.connect(self.chat_menu); sl.addWidget(self.chats,1)
-        self.lab_btn=button('⌘  Tool Lab','quiet'); sl.addWidget(self.lab_btn); self.lab_btn.clicked.connect(self.open_lab)
         self.settings_btn=button('⚙  Settings','quiet'); sl.addWidget(self.settings_btn)
         self.settings_btn.clicked.connect(self.settings)
         self.side=side; self.side_hide.clicked.connect(side.hide)
@@ -363,8 +361,6 @@ class Window(QMainWindow):
         if self.worker: return
         paths,_=QFileDialog.getOpenFileNames(self,'Attach local files','','Supported files (*.png *.jpg *.jpeg *.webp *.txt *.md *.csv *.json *.py *.js *.ts *.html *.css *.xml *.yaml *.yml *.log *.ini *.toml *.c *.cpp *.h *.java *.sh *.sql)')
         if paths: self.add_files(paths)
-    def open_lab(self):
-        if not self.worker: ToolLab(self.models['reasoning'],self).exec()
     def add_files(self,paths):
         if self.worker: return
         try:
