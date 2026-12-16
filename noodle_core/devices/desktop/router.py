@@ -1,3 +1,4 @@
+from noodle_core.devices.desktop.tabs import FirefoxTabCollector
 from threading import RLock
 
 from experiments.desktop_engine.engine import DesktopEngine
@@ -110,20 +111,45 @@ class DesktopRouter:
                             }
                         })
 
+                if method == "desktop.firefox_tabs":
+                    if params:
+                        return error(
+                            "invalid_params",
+                            "Unexpected parameters"
+                        )
+
+                    return success(
+                        FirefoxTabCollector().collect()
+                    )
+
                 if method == "desktop.list_apps":
                     result = self.registry.execute(
                         "list_apps", params
                     )
 
                 elif method == "desktop.inspect":
-                    result = self.registry.execute(
-                        "inspect",
-                        {
-                            "view": "overview",
-                            "query": "",
-                            **params
-                        }
-                    )
+                    if (
+                        params.get("application") == "Firefox"
+                        and params.get("view") == "tabs"
+                        and not params.get("query")
+                        and set(params) <= {"application", "view", "query"}
+                    ):
+                        result = FirefoxTabCollector().collect()
+                        result["view"] = "tabs"
+                        result["observation_note"] = (
+                            "tab_count is the number of observed Firefox tabs. "
+                            "If complete is true, report that count exactly. "
+                            "If complete is false, the total is uncertain."
+                        )
+                    else:
+                        result = self.registry.execute(
+                            "inspect",
+                            {
+                                "view": "overview",
+                                "query": "",
+                                **params
+                            }
+                        )
 
                 else:
                     return error(

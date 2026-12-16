@@ -50,6 +50,9 @@ class RemoteDesktopAdapter:
                 error=str(exc)
             )
 
+    def firefox_tabs(self):
+        return self.request("desktop.firefox_tabs")
+
     def list_apps(self):
         return self.request("desktop.list_apps")
 
@@ -62,6 +65,22 @@ class RemoteDesktopAdapter:
         )
 
     def register(self, registry):
+        registry.register(Capability(
+            name="desktop.firefox_tabs",
+            description=(
+                "Get the current Firefox browser tabs, their titles, "
+                "selected tab and exact observed tab count. "
+                "Always use this tool for questions about open Firefox "
+                "tabs or how many tabs are open. "
+                "Report tab_count exactly when complete is true. "
+                "When complete is false, report the observation as incomplete. "
+                "Do not count buttons or other interface controls as tabs."
+            ),
+            handler=self.firefox_tabs,
+            provider="noodle.desktop",
+            permission="read_only"
+        ))
+
         registry.register(Capability(
             name="desktop.list_apps",
             description=(
@@ -78,10 +97,12 @@ class RemoteDesktopAdapter:
             name="desktop.inspect",
             description=(
                 "Inspect Firefox or Dolphin using desktop "
-                "accessibility. Retrieve browser tabs, "
-                "application controls, an overview, or "
-                "search for a named control. Results may "
-                "be incomplete if the tree is truncated."
+                "accessibility. Retrieve application controls, "
+                "an overview, or search for a named control. "
+                "Do not use this tool to count Firefox tabs. "
+                "Use noodle_desktop_firefox_tabs instead. "
+                "Search matches are interface controls, not tab counts. "
+                "Results may be incomplete if the tree is truncated."
             ),
             handler=self.inspect,
             provider="noodle.desktop",

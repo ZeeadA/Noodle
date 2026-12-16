@@ -1,5 +1,8 @@
 """Native desktop frontend. All inference and web calls stay in the core."""
 import sys
+import os
+from interface.unified_worker import UnifiedWorker
+from interface.unified_memory import UnifiedMemory
 import json
 import time
 import threading
@@ -322,7 +325,10 @@ class Worker(QThread):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle(APP_TITLE); self.resize(1120,760); self.setMinimumSize(700,480)
-        self.store=MemoryStore(); self.models=load_models(); prefs=load_preferences(); self.model=prefs.get('model',self.models['reasoning']); self.model=self.model if self.model in self.models.values() else self.models['reasoning']; self.personality=str(prefs.get('personality',''))[:2000]; self.web=load_web_mode(); self.worker=None; self.reply=None; self.ephemeral={}; self.unsaved={}; self.phase=0; self.status_text='Thinking'; self.pending_files=[]; self.upload_dir=tempfile.TemporaryDirectory(prefix='noodle-paste-'); self.transient_paths=set(); self.inflight_paths=set()
+        self.unified = os.environ.get("NOODLE_BACKEND") == "unified"
+        self.socket_path = os.environ.get("NOODLE_CORE_SOCKET")
+        self.store = UnifiedMemory(self.socket_path) if self.unified else MemoryStore()
+        self.models=load_models(); prefs=load_preferences(); self.model=prefs.get('model',self.models['reasoning']); self.model=self.model if self.model in self.models.values() else self.models['reasoning']; self.personality=str(prefs.get('personality',''))[:2000]; self.web=load_web_mode(); self.worker=None; self.reply=None; self.ephemeral={}; self.unsaved={}; self.phase=0; self.status_text='Thinking'; self.pending_files=[]; self.upload_dir=tempfile.TemporaryDirectory(prefix='noodle-paste-'); self.transient_paths=set(); self.inflight_paths=set()
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(0,0,0,0)
         split=QSplitter(); outer.addWidget(split)
         side=QWidget(); side.setObjectName('sidebar'); sl=QVBoxLayout(side); sl.setContentsMargins(16,20,16,18); sl.setSpacing(10)
@@ -348,6 +354,11 @@ class Window(QMainWindow):
         split.addWidget(side); split.addWidget(main); split.setSizes([230,890]); split.setStretchFactor(1,1); side.setMinimumWidth(180)
         self.timer=QTimer(self); self.timer.setInterval(90); self.timer.timeout.connect(self.animate)
         self.new.clicked.connect(self.new_chat); self.chats.currentItemChanged.connect(self.switch); self.send.clicked.connect(self.submit); self.input.submitted.connect(self.submit); self.stop.clicked.connect(self.cancel)
+        if self.unified:
+            self.model_label.setText("Hermes · Unified · Local")
+            self.attach.hide()
+            self.clear_attach.hide()
+            self.settings_btn.setEnabled(False)
         self.refresh(); self.render()
     def chat_menu(self,pos):
         if self.worker: return
@@ -356,12 +367,19 @@ class Window(QMainWindow):
         self.menu_for(item.data(Qt.ItemDataRole.UserRole),self.chats.viewport().mapToGlobal(pos))
     def menu_for(self,cid,global_pos):
         if self.worker: return
-        menu=QMenu(self); menu.addAction('Rename',lambda: self.rename_chat(cid)); menu.addAction('Delete',lambda: self.delete_chat(cid)); menu.exec(global_pos)
+        menu=QMenu(self)
+        menu.addAction('Rename',lambda: self.rename_chat(cid))
+        if not self.unified:
+            menu.addAction('Delete',lambda: self.delete_chat(cid))
+        menu.exec(global_pos)
     def pick_files(self):
         if self.worker: return
         paths,_=QFileDialog.getOpenFileNames(self,'Attach local files','','Supported files (*.png *.jpg *.jpeg *.webp *.txt *.md *.csv *.json *.py *.js *.ts *.html *.css *.xml *.yaml *.yml *.log *.ini *.toml *.c *.cpp *.h *.java *.sh *.sql)')
         if paths: self.add_files(paths)
     def add_files(self,paths):
+        if self.unified:
+            QMessageBox.information(self, "Attachments", "Attachments are not yet supported by the unified backend.")
+            return
         if self.worker: return
         try:
             unique=list(dict.fromkeys(self.pending_files+[str(p) for p in paths]))
@@ -373,6 +391,9 @@ class Window(QMainWindow):
             self.pending_files=unique; self.attach_label.setText(' · '.join(Path(x).name for x in unique)+'  (local only)'); self.attach_label.show(); self.clear_attach.show()
         except (OSError,ValueError) as e: QMessageBox.warning(self,'Attachments',str(e))
     def add_image(self,im):
+        if self.unified:
+            QMessageBox.information(self, "Attachments", "Images are not yet supported by the unified backend.")
+            return
         if self.worker or len(self.pending_files)>=MAX_FILES:
             QMessageBox.information(self,'Attachments',f'Choose up to {MAX_FILES} files per message.'); return
         if im.width()*im.height()>24_000_000:
@@ -391,7 +412,7 @@ class Window(QMainWindow):
             if path not in self.inflight_paths: self.remove_temp(path)
         self.pending_files=[]; self.attach_label.hide(); self.clear_attach.hide()
     def settings(self):
-        if self.worker: return
+        if self.worker or self.unified: return
         d=QDialog(self); d.setWindowTitle('Noodle settings'); d.resize(500,360); l=QVBoxLayout(d)
         l.addWidget(label('Conversation model')); models=QComboBox(); models.addItems(list(dict.fromkeys(self.models.values()))); models.setCurrentText(self.model); l.addWidget(models)
         l.addWidget(label('Personality and response preferences')); pref=QTextEdit(); pref.setPlainText(self.personality); pref.setPlaceholderText('For example: use concise answers and explain technical terms.'); l.addWidget(pref)
@@ -441,13 +462,13 @@ class Window(QMainWindow):
             try: self.store.rename_chat_id(cid,name); self.refresh()
             except ValueError as e: QMessageBox.warning(self,'Invalid title',str(e))
     def delete_chat(self,cid=None):
-        if self.worker: return
+        if self.worker or self.unified: return
         cid=self.store.active_id if cid is None else cid
         if QMessageBox.question(self,'Delete conversation?','Delete this conversation and its saved messages, reasoning, sources and local memories? Explicit global memories will remain.')==QMessageBox.StandardButton.Yes:
             if cid==self.store.active_id: self.clear_files()
             self.store.delete_chat(cid); self.ephemeral.pop(cid,None); self.unsaved.pop(cid,None); self.refresh(); self.render()
     def manage_memory(self):
-        if self.worker: return
+        if self.worker or self.unified: return
         from PySide6.QtWidgets import QDialog, QCheckBox
         d=QDialog(self); d.setWindowTitle('Memory settings'); d.resize(520,380); l=QVBoxLayout(d)
         on=QCheckBox('Save and retrieve conversation memory'); on.setChecked(self.store.enabled()); l.addWidget(on)
@@ -472,6 +493,10 @@ class Window(QMainWindow):
     def busy(self,on):
         for w in (self.new,self.chats,self.settings_btn,self.send,self.input,self.attach,self.clear_attach): w.setEnabled(not on)
         self.stop.setVisible(on); self.stop.setEnabled(on); self.send.setVisible(not on)
+        if self.unified:
+            self.settings_btn.setEnabled(False)
+            self.attach.setEnabled(False)
+            self.clear_attach.setEnabled(False)
     def submit(self):
         if self.worker: return
         prompt=self.input.toPlainText().strip()
@@ -483,7 +508,20 @@ class Window(QMainWindow):
         self.hint.setText('Uploads stay local; web is disabled in this chat.' if paths or self.store.has_attachments() or any(MARK in m.get('content','') for m in self.ephemeral.get(self.store.active_id,[])) else '')
         if not self.store.transcript() and not self.unsaved.get(self.store.active_id): self.clear_feed()
         self.user_message(visible); self.reply=Reply(); self.add(self.reply); self.status_text='Thinking'; self.reply.status.show(); self.timer.start(); self.animate(); self.busy(True); self.bottom()
-        self.worker=Worker(self.store.active_id,self.model,prompt,self.web and not any(MARK in p for p,_,_,_ in self.unsaved.get(self.store.active_id,[])),self.ephemeral.get(self.store.active_id,[]),self.personality,paths); self.worker.stream_event.connect(self.handle_stream_event); self.worker.approval.connect(self.approve_desktop); self.worker.visibility.connect(self.capture_visibility); self.worker.outcome.connect(self.result); self.worker.finished.connect(self.finished); self.worker.start()
+        if self.unified:
+            self.worker = UnifiedWorker(
+                self.store.active_id,
+                prompt,
+                self.socket_path
+            )
+        else:
+            self.worker=Worker(self.store.active_id,self.model,prompt,self.web and not any(MARK in p for p,_,_,_ in self.unsaved.get(self.store.active_id,[])),self.ephemeral.get(self.store.active_id,[]),self.personality,paths)
+        self.worker.stream_event.connect(self.handle_stream_event)
+        self.worker.approval.connect(self.approve_desktop)
+        self.worker.visibility.connect(self.capture_visibility)
+        self.worker.outcome.connect(self.result)
+        self.worker.finished.connect(self.finished)
+        self.worker.start()
     def capture_visibility(self,req):
         if req['hide']:
             self._capture_was_maximized=self.isMaximized()
@@ -517,6 +555,13 @@ class Window(QMainWindow):
             self.status_text=str(value)
             if value!='Naming conversation': r.activities.append(str(value)); r.update_reason()
             r.status.show(); self.timer.start()
+        elif kind=='thinking_replace':
+            r.thinking = str(value)
+            r.update_reason()
+        elif kind=='text_replace':
+            self.timer.stop()
+            r.status.hide()
+            r.set_answer(str(value))
         elif kind=='thinking': r.thinking+=str(value); r.update_reason()
         elif kind=='text':
             self.timer.stop(); r.status.hide(); r.answer+=str(value)

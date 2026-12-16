@@ -18,6 +18,7 @@ class HermesBridge:
         "noodle_system_storage": "system.storage",
         "noodle_desktop_list_apps": "desktop.list_apps",
         "noodle_desktop_inspect": "desktop.inspect",
+        "noodle_desktop_firefox_tabs": "desktop.firefox_tabs",
     }
 
     def __init__(self, session_id="hermes-test"):
