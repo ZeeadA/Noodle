@@ -10,6 +10,7 @@ class DesktopRouter:
         self.engine = DesktopEngine()
         self.registry = DesktopToolRegistry(self.engine)
         self.lock = RLock()
+        self.engine.start_awareness()
 
     def dispatch(self, request):
         request_id = request.get("id")
@@ -70,11 +71,44 @@ class DesktopRouter:
                         "verified_actions": [],
                         "text_reading": False,
                         "text_writing": False,
-                        "event_monitoring": False,
+                        "event_monitoring": self.engine.awareness.running,
+                        "recent_events": True,
                         "visual_control": False,
                         "keyboard_injection": False,
                         "mode": "read_only"
                     })
+
+                if method == "desktop.state":
+                    if params:
+                        return error(
+                            "invalid_params",
+                            "Unexpected parameters"
+                        )
+
+                    return success(
+                        self.engine.execute("desktop_state")
+                    )
+
+                if method == "desktop.recent_events":
+                    if params:
+                        return error(
+                            "invalid_params",
+                            "Unexpected parameters"
+                        )
+
+                    awareness = self.engine.awareness
+
+                    with awareness.lock:
+                        return success({
+                            "status": "success",
+                            "data": {
+                                "monitor_running": awareness.running,
+                                "monitor_errors": awareness.errors,
+                                "events": list(
+                                    awareness.state.recent_events
+                                )[-30:]
+                            }
+                        })
 
                 if method == "desktop.list_apps":
                     result = self.registry.execute(
