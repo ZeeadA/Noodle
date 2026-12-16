@@ -56,7 +56,9 @@ def main():
             bridge=bridge,
             permission_resolver=lambda sid: frozenset({
                 "system.memory",
-                "system.storage"
+                "system.storage",
+                "desktop.list_apps",
+                "desktop.inspect"
             }),
             child_permission_resolver=lambda sid: frozenset({
                 "system.storage"

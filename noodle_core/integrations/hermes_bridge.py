@@ -1,9 +1,12 @@
 import json
 
+from noodle_core.integrations.tool_schema import build_tool_schema
+
 from noodle_core.capabilities.registry import CapabilityRegistry
 from noodle_core.execution.engine import ExecutionEngine
 from noodle_core.security.policy import ExecutionContext
 from noodle_core.adapters.system import SystemAdapter
+from noodle_core.adapters.remote_desktop import RemoteDesktopAdapter
 
 
 class HermesBridge:
@@ -13,11 +16,14 @@ class HermesBridge:
     TOOLS = {
         "noodle_system_memory": "system.memory",
         "noodle_system_storage": "system.storage",
+        "noodle_desktop_list_apps": "desktop.list_apps",
+        "noodle_desktop_inspect": "desktop.inspect",
     }
 
     def __init__(self, session_id="hermes-test"):
         self.registry = CapabilityRegistry()
         SystemAdapter().register(self.registry)
+        RemoteDesktopAdapter().register(self.registry)
 
         self.engine = ExecutionEngine(self.registry)
 
@@ -75,12 +81,7 @@ class HermesBridge:
                 schema={
                     "name": name,
                     "description": definition.description,
-                    "parameters": {
-                        "type": "object",
-                        "properties": {},
-                        "required": [],
-                        "additionalProperties": False
-                    }
+                    "parameters": build_tool_schema(definition)
                 },
                 handler=self.make_handler(capability),
                 emoji="💻"
