@@ -56,6 +56,8 @@ def main():
             bridge=bridge,
             permission_resolver=lambda sid: frozenset({
                 "media.discover",
+                "media.pause",
+                "media.play",
                 "system.memory",
                 "system.storage",
                 "desktop.list_apps",

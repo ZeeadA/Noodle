@@ -1,3 +1,4 @@
+from noodle_core.security.action_scope import resolve_authorized_target
 from uuid import uuid4
 
 from noodle_core.security.action_scope import authorize_action
@@ -180,11 +181,30 @@ class SharedHermesBridge(HermesBridge):
                             else "Firefox"
                         )
 
-                        if not authorize_action(
+                        target = resolve_authorized_target(
                             binding.conversation_id,
                             capability,
                             target
-                        ):
+                        )
+
+                        if target_key is not None:
+                            args[target_key] = target
+
+                        authorized = authorize_action(
+                            binding.conversation_id,
+                            capability,
+                            target
+                        )
+
+                        print(
+                            "[ACTION AUTH]",
+                            capability,
+                            repr(target)[:300],
+                            "allowed" if authorized else "denied",
+                            flush=True
+                        )
+
+                        if not authorized:
                             raise PermissionError(
                                 "Action not authorized by the current request"
                             )

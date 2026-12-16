@@ -132,11 +132,96 @@ def resolve_grants(prompt):
     return []
 
 
+
+def resolve_media_grants(prompt):
+    from noodle_core.security.intent import Intent
+    from noodle_core.security.intent_resolver import IntentResolver
+    from noodle_core.adapters.remote_desktop import RemoteDesktopAdapter
+
+    text = prompt.strip()
+
+    if instructional(text):
+        return []
+
+    # Temporary independent check of direct playback requests.
+    patterns = {
+        "media.pause": (
+            r"(?:pause|stop)\s+"
+            r"(?:my |the |current )?"
+            r"(?:video|music|playback|media)"
+            r"(?:\s+for a second)?"
+            r"|pause\s+whatever\s+i(?:'m| am)\s+watching"
+        ),
+        "media.play": (
+            r"(?:resume|continue)\s+"
+            r"(?:playing\s+)?"
+            r"(?:my |the |current )?"
+            r"(?:video|music|playback|media)"
+        )
+    }
+
+    expected = None
+
+    for operation, pattern in patterns.items():
+        if re.fullmatch(
+            PREFIX + "(?:" + pattern + r")[.!?]?",
+            text,
+            re.I
+        ):
+            expected = operation
+            break
+
+    if expected is None:
+        return []
+
+    intent = Intent(
+        kind="action",
+        operation=expected,
+        target="",
+        reason="Direct playback request"
+    )
+
+    desktop = RemoteDesktopAdapter()
+    resolver = IntentResolver(desktop.media_discover)
+    result = resolver.resolve(intent)
+
+    print(
+        "[MEDIA AUTH]",
+        expected,
+        result.status,
+        result.reason,
+        flush=True
+    )
+
+    if result.status != "resolved":
+        return []
+
+    if len(result.candidates) != 1:
+        return []
+
+    candidate = result.candidates[0]
+
+    if candidate.capability != expected:
+        return []
+
+    return [
+        ActionGrant(
+            candidate.capability,
+            candidate.target
+        )
+    ]
+
+
 @contextmanager
 def action_scope(conversation_id, prompt):
+    grants = resolve_grants(prompt)
+
+    if not grants:
+        grants = resolve_media_grants(prompt)
+
     scope = ActionScope(
         conversation_id,
-        resolve_grants(prompt)
+        grants
     )
 
     token = _current.set(scope)
@@ -159,3 +244,36 @@ def authorize_action(conversation_id, capability, target):
         capability,
         target
     )
+
+
+def resolve_authorized_target(conversation_id, capability, target):
+    if capability not in {"media.pause", "media.play"}:
+        return target
+
+    if target != "default":
+        return target
+
+    scope = _current.get()
+
+    if scope is None:
+        return target
+
+    with scope.lock:
+        if (
+            not scope.active
+            or scope.conversation_id != conversation_id
+            or scope.task != current_task()
+        ):
+            return target
+
+        matches = [
+            grant.target
+            for grant in scope.grants
+            if grant.capability == capability
+            and not grant.used
+        ]
+
+        if len(matches) == 1:
+            return matches[0]
+
+    return target
