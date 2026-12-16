@@ -1,6 +1,7 @@
 import os
 
 from pathlib import Path
+from noodle_core.security.desktop_auth import action_token
 
 from noodle_core.gateway.client import GatewayClient
 from noodle_core.capabilities.registry import (
@@ -38,7 +39,10 @@ class RemoteDesktopAdapter:
 
             return ExecutionResult(
                 status=status,
-                verified=False,
+                verified=(
+                    status == "success"
+                    and result.get("verified") is True
+                ),
                 data=result.get("data", result),
                 error=result.get("error")
             )
@@ -49,6 +53,32 @@ class RemoteDesktopAdapter:
                 verified=False,
                 error=str(exc)
             )
+
+    def launch_app(self, app_id):
+        return self.request(
+            "desktop.launch_app",
+            app_id=app_id,
+            _auth=action_token()
+        )
+
+    def open_url(self, url):
+        return self.request(
+            "desktop.open_url",
+            url=url,
+            _auth=action_token()
+        )
+
+    def open_browser_tab(self):
+        return self.request(
+            "desktop.open_browser_tab",
+            _auth=action_token()
+        )
+
+    def find_apps(self, query):
+        return self.request(
+            "desktop.find_apps",
+            query=query
+        )
 
     def firefox_tabs(self):
         return self.request("desktop.firefox_tabs")
@@ -65,6 +95,77 @@ class RemoteDesktopAdapter:
         )
 
     def register(self, registry):
+        registry.register(Capability(
+            name="desktop.launch_app",
+            description=(
+                "Launch an explicitly requested installed application. "
+                "Use its exact desktop ID from noodle_desktop_find_apps. "
+                "A dispatched result does not confirm window visibility."
+            ),
+            handler=self.launch_app,
+            provider="noodle.desktop",
+            permission="routine",
+            parameters={
+                "app_id": {
+                    "type": "string",
+                    "required": True,
+                    "max_length": 250
+                }
+            }
+        ))
+
+        registry.register(Capability(
+            name="desktop.open_url",
+            description=(
+                "Open the exact HTTP(S) URL explicitly requested "
+                "by the user in the default browser. "
+                "Do not invent or substitute a URL."
+            ),
+            handler=self.open_url,
+            provider="noodle.desktop",
+            permission="routine",
+            parameters={
+                "url": {
+                    "type": "string",
+                    "required": True,
+                    "max_length": 4096
+                }
+            }
+        ))
+
+        registry.register(Capability(
+            name="desktop.open_browser_tab",
+            description=(
+                "Open exactly one new Firefox tab when explicitly "
+                "requested and verify the resulting tab count. "
+                "Do not repeat an unsuccessful action automatically."
+            ),
+            handler=self.open_browser_tab,
+            provider="noodle.desktop",
+            permission="routine"
+        ))
+
+        registry.register(Capability(
+            name="desktop.find_apps",
+            description=(
+                "Search installed desktop applications by name. "
+                "Returns application names and exact desktop IDs. "
+                "Unlike list_apps, applications need not be running. "
+                "An empty query returns up to 20 installed applications."
+            ),
+            handler=self.find_apps,
+            provider="noodle.desktop",
+            permission="read_only",
+            parameters={
+                "query": {
+                    "type": "string",
+                    "required": True,
+                    "max_length": 150,
+                    "description": "Application name to search for"
+                }
+            }
+        ))
+
         registry.register(Capability(
             name="desktop.firefox_tabs",
             description=(

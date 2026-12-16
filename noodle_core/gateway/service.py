@@ -59,7 +59,11 @@ def main():
                 "system.storage",
                 "desktop.list_apps",
                 "desktop.inspect",
-                "desktop.firefox_tabs"
+                "desktop.firefox_tabs",
+                "desktop.find_apps",
+                "desktop.launch_app",
+                "desktop.open_url",
+                "desktop.open_browser_tab"
             }),
             child_permission_resolver=lambda sid: frozenset({
                 "system.storage"

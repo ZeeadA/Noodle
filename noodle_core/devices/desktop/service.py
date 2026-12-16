@@ -56,6 +56,10 @@ def main():
             "Desktop accessibility could not be enabled"
         )
 
+    from noodle_core.security.desktop_auth import initialize_key
+
+    initialize_key()
+
     router = DesktopRouter()
     server = GatewayServer(router, args.socket)
 
@@ -69,7 +73,7 @@ def main():
     try:
         print("\n=== NOODLE DESKTOP SERVICE ===", flush=True)
         print("Socket:", server.path, flush=True)
-        print("Mode: read-only", flush=True)
+        print("Mode: authenticated actions", flush=True)
         print("Status: READY", flush=True)
 
         while not stop.wait(0.5):

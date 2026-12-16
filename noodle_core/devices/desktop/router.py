@@ -1,5 +1,9 @@
 from noodle_core.devices.desktop.tabs import FirefoxTabCollector
 from threading import RLock
+from noodle_core.devices.desktop.actions import DesktopActions
+from noodle_core.security.desktop_auth import verify_token
+from noodle_core.capabilities.validation import validate_parameters
+from tools.built_in.desktop import find_app
 
 from experiments.desktop_engine.engine import DesktopEngine
 from experiments.desktop_engine.registry import DesktopToolRegistry
@@ -10,6 +14,7 @@ class DesktopRouter:
     def __init__(self):
         self.engine = DesktopEngine()
         self.registry = DesktopToolRegistry(self.engine)
+        self.actions = DesktopActions(self.engine)
         self.lock = RLock()
         self.engine.start_awareness()
 
@@ -68,15 +73,15 @@ class DesktopRouter:
                             "overview", "tabs",
                             "controls", "search"
                         ],
-                        "semantic_actions": False,
-                        "verified_actions": [],
+                        "semantic_actions": True,
+                        "verified_actions": ["open_browser_tab"],
                         "text_reading": False,
                         "text_writing": False,
                         "event_monitoring": self.engine.awareness.running,
                         "recent_events": True,
                         "visual_control": False,
                         "keyboard_injection": False,
-                        "mode": "read_only"
+                        "mode": "authenticated_actions"
                     })
 
                 if method == "desktop.state":
@@ -110,6 +115,72 @@ class DesktopRouter:
                                 )[-30:]
                             }
                         })
+
+                action_methods = {
+                    "desktop.launch_app": (
+                        self.actions.launch_app,
+                        {
+                            "app_id": {
+                                "type": "string",
+                                "required": True,
+                                "max_length": 250
+                            }
+                        }
+                    ),
+                    "desktop.open_url": (
+                        self.actions.open_url,
+                        {
+                            "url": {
+                                "type": "string",
+                                "required": True,
+                                "max_length": 4096
+                            }
+                        }
+                    ),
+                    "desktop.open_browser_tab": (
+                        self.actions.open_browser_tab,
+                        {}
+                    )
+                }
+
+                if method in action_methods:
+                    arguments = dict(params)
+                    token = arguments.pop("_auth", None)
+
+                    if not verify_token(token):
+                        return error(
+                            "unauthorized",
+                            "Desktop action authentication required"
+                        )
+
+                    handler, schema = action_methods[method]
+
+                    try:
+                        validated = validate_parameters(
+                            schema, arguments
+                        )
+                    except ValueError as exc:
+                        return error("invalid_params", str(exc))
+
+                    return success(handler(**validated))
+
+                if method == "desktop.find_apps":
+                    query = params.get("query")
+
+                    if (
+                        set(params) != {"query"}
+                        or not isinstance(query, str)
+                        or len(query) > 150
+                    ):
+                        return error(
+                            "invalid_params",
+                            "Expected application search query"
+                        )
+
+                    return success({
+                        "status": "success",
+                        "data": find_app(query)
+                    })
 
                 if method == "desktop.firefox_tabs":
                     if params:

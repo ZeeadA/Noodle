@@ -19,6 +19,10 @@ class HermesBridge:
         "noodle_desktop_list_apps": "desktop.list_apps",
         "noodle_desktop_inspect": "desktop.inspect",
         "noodle_desktop_firefox_tabs": "desktop.firefox_tabs",
+        "noodle_desktop_find_apps": "desktop.find_apps",
+        "noodle_desktop_launch_app": "desktop.launch_app",
+        "noodle_desktop_open_url": "desktop.open_url",
+        "noodle_desktop_open_browser_tab": "desktop.open_browser_tab",
     }
 
     def __init__(self, session_id="hermes-test"):

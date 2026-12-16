@@ -1,4 +1,7 @@
 from uuid import uuid4
+
+from noodle_core.security.action_scope import authorize_action
+from noodle_core.capabilities.validation import validate_parameters
 import json
 
 from dataclasses import dataclass
@@ -136,6 +139,53 @@ class SharedHermesBridge(HermesBridge):
                         session_id=kwargs["session_id"],
                         authorized_capabilities=permissions
                     )
+
+                    action_targets = {
+                        "desktop.launch_app": "app_id",
+                        "desktop.open_url": "url",
+                        "desktop.open_browser_tab": None
+                    }
+
+                    if capability in action_targets:
+                        if role != "parent":
+                            raise PermissionError(
+                                "Desktop actions require the parent agent"
+                            )
+
+                        definition = self.registry.get(capability)
+
+                        decision = self.engine.broker.evaluate(
+                            definition, context
+                        )
+
+                        if not decision.allowed:
+                            raise PermissionError(decision.reason)
+
+                        try:
+                            args = validate_parameters(
+                                definition.parameters, args
+                            )
+                        except Exception as exc:
+                            raise PermissionError(
+                                "Invalid action parameters"
+                            ) from exc
+
+                        target_key = action_targets[capability]
+
+                        target = (
+                            args[target_key]
+                            if target_key is not None
+                            else "Firefox"
+                        )
+
+                        if not authorize_action(
+                            binding.conversation_id,
+                            capability,
+                            target
+                        ):
+                            raise PermissionError(
+                                "Action not authorized by the current request"
+                            )
 
                     execution_id = uuid4().hex
 

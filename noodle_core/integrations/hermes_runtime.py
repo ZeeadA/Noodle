@@ -1,5 +1,6 @@
 from noodle_core.integrations.hermes_progress import HermesProgressAdapter
 from noodle_core.runtime.errors import TaskCancelled
+from noodle_core.security.action_scope import action_scope
 
 class HermesSession:
 
@@ -19,10 +20,11 @@ class HermesSession:
             limit=40
         )
 
-        result = self.agent.run_conversation(
-            user_message=prompt,
-            conversation_history=history
-        )
+        with action_scope(self.conversation_id, prompt):
+            result = self.agent.run_conversation(
+                user_message=prompt,
+                conversation_history=history
+            )
 
         if isinstance(result, dict) and result.get("interrupted"):
             raise TaskCancelled("Generation interrupted")
