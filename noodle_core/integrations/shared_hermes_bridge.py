@@ -141,6 +141,8 @@ class SharedHermesBridge(HermesBridge):
                     )
 
                     action_targets = {
+                        "media.pause": "player",
+                        "media.play": "player",
                         "desktop.launch_app": "app_id",
                         "desktop.open_url": "url",
                         "desktop.open_browser_tab": None

@@ -14,6 +14,9 @@ class HermesBridge:
     TOOLSET = "noodle_system"
 
     TOOLS = {
+        "noodle_media_discover": "media.discover",
+        "noodle_media_pause": "media.pause",
+        "noodle_media_play": "media.play",
         "noodle_system_memory": "system.memory",
         "noodle_system_storage": "system.storage",
         "noodle_desktop_list_apps": "desktop.list_apps",

@@ -1,5 +1,6 @@
 from noodle_core.devices.desktop.tabs import FirefoxTabCollector
 from threading import RLock
+from noodle_core.devices.desktop.media import MediaController
 from noodle_core.devices.desktop.actions import DesktopActions
 from noodle_core.security.desktop_auth import verify_token
 from noodle_core.capabilities.validation import validate_parameters
@@ -15,6 +16,7 @@ class DesktopRouter:
         self.engine = DesktopEngine()
         self.registry = DesktopToolRegistry(self.engine)
         self.actions = DesktopActions(self.engine)
+        self.media = MediaController()
         self.lock = RLock()
         self.engine.start_awareness()
 
@@ -74,7 +76,12 @@ class DesktopRouter:
                             "controls", "search"
                         ],
                         "semantic_actions": True,
-                        "verified_actions": ["open_browser_tab"],
+                        "verified_actions": [
+                            "open_browser_tab",
+                            "media.pause",
+                            "media.play"
+                        ],
+                        "media_discovery": True,
                         "text_reading": False,
                         "text_writing": False,
                         "event_monitoring": self.engine.awareness.running,
@@ -116,7 +123,31 @@ class DesktopRouter:
                             }
                         })
 
+                if method == "media.discover":
+                    if params:
+                        return error(
+                            "invalid_params",
+                            "Unexpected parameters"
+                        )
+                    return success(self.media.discover())
+
+                player_schema = {
+                    "player": {
+                        "type": "string",
+                        "required": True,
+                        "max_length": 255
+                    }
+                }
+
                 action_methods = {
+                    "media.pause": (
+                        lambda player: self.media.control(player, "pause"),
+                        player_schema
+                    ),
+                    "media.play": (
+                        lambda player: self.media.control(player, "play"),
+                        player_schema
+                    ),
                     "desktop.launch_app": (
                         self.actions.launch_app,
                         {

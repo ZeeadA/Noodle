@@ -55,6 +55,7 @@ def main():
             model=args.model,
             bridge=bridge,
             permission_resolver=lambda sid: frozenset({
+                "media.discover",
                 "system.memory",
                 "system.storage",
                 "desktop.list_apps",

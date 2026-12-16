@@ -91,5 +91,5 @@ def verify_token(token):
             action_token(),
             token
         )
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return False
